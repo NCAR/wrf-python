@@ -9,7 +9,7 @@ from .extension import _lltoxy, _xytoll
 from .util import (extract_vars, extract_global_attrs,
                    either, is_moving_domain, iter_left_indexes,
                    is_mapping, is_multi_file)
-from .py3compat import viewkeys, viewitems
+from .py3compat import viewkeys, viewitems, py3range
 from .projutils import dict_keys_to_upper
 
 
@@ -415,17 +415,32 @@ def _ll_to_xy(latitude, longitude, wrfin=None, timeidx=0,
             result[x_idxs] = xy[1]
             result[y_idxs] = xy[0]
 
-    else:
+    elif ref_lat.size == 1:
         result = np.empty((2,), np.float64)
 
         fort_out = _lltoxy(map_proj, truelat1, truelat2, stdlon,
-                           ref_lat, ref_lon, pole_lat, pole_lon,
+                           ref_lat[0], ref_lon[0], pole_lat, pole_lon,
                            known_x, known_y, dx, dy, latinc, loninc,
                            latitude, longitude)
 
         # Note, comes back from fortran as y,x.  So, need to swap them.
         result[0] = fort_out[1]
         result[1] = fort_out[0]
+
+    else:
+        # Moving domain, so a single point still has to be converted once
+        # per reference point.
+        result = np.empty((2, ref_lat.size, 1), np.float64)
+
+        for idx in py3range(ref_lat.size):
+            fort_out = _lltoxy(map_proj, truelat1, truelat2, stdlon,
+                               ref_lat[idx], ref_lon[idx], pole_lat,
+                               pole_lon, known_x, known_y, dx, dy, latinc,
+                               loninc, latitude, longitude)
+
+            # Note, comes back from fortran as y,x.  So, need to swap them.
+            result[0, idx, 0] = fort_out[1]
+            result[1, idx, 0] = fort_out[0]
 
     # Make indexes 0-based
     result = result - 1
@@ -580,8 +595,23 @@ def _xy_to_ll(x, y, wrfin=None, timeidx=0, stagger=None,
         x_val = x + 1
         y_val = y + 1
 
-        result = _xytoll(map_proj, truelat1, truelat2, stdlon, ref_lat,
-                         ref_lon, pole_lat, pole_lon, known_x, known_y,
-                         dx, dy, latinc, loninc, x_val, y_val)
+        if ref_lat.size == 1:
+            result = _xytoll(map_proj, truelat1, truelat2, stdlon,
+                             ref_lat[0], ref_lon[0], pole_lat, pole_lon,
+                             known_x, known_y, dx, dy, latinc, loninc,
+                             x_val, y_val)
+        else:
+            # Moving domain, so a single point still has to be converted
+            # once per reference point.
+            result = np.empty((2, ref_lat.size, 1), np.float64)
+
+            for idx in py3range(ref_lat.size):
+                ll = _xytoll(map_proj, truelat1, truelat2, stdlon,
+                             ref_lat[idx], ref_lon[idx], pole_lat, pole_lon,
+                             known_x, known_y, dx, dy, latinc, loninc,
+                             x_val, y_val)
+
+                result[0, idx, 0] = ll[0]
+                result[1, idx, 0] = ll[1]
 
     return result

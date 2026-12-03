@@ -293,10 +293,38 @@ def make_test(xy_or_ll_out):
     return test
 
 
+def make_moving_test(xy_or_ll_out):
+    def test(self):
+
+        # A moving nest has one reference point per time, so a single point
+        # has to come back once per reference point.  Passing the point as a
+        # scalar has to give the same answer as passing it as a sequence.
+        proj_kwargs = dict(map_proj=1, truelat1=30., truelat2=60.,
+                           stand_lon=-89., ref_lat=[17.6759, 18.5, 19.25],
+                           ref_lon=[-101.4286, -101.0, -100.5],
+                           known_x=0, known_y=0, dx=30000., dy=30000.)
+
+        if xy_or_ll_out == "xy":
+            seq = ll_to_xy_proj([20.0], [-100.0], **proj_kwargs)
+            scalar = ll_to_xy_proj(20.0, -100.0, **proj_kwargs)
+        else:
+            seq = xy_to_ll_proj([64], [40], **proj_kwargs)
+            scalar = xy_to_ll_proj(64, 40, **proj_kwargs)
+
+        # One answer per reference point, not just the first one.
+        self.assertEqual(to_np(seq).shape[1], 3)
+        nt.assert_allclose(to_np(scalar), to_np(seq))
+
+    return test
+
+
 if __name__ == "__main__":
 
     for v in ("xy", "ll"):
         test_func = make_test(v)
         setattr(WRFLatLonProjTest, 'test_{0}'.format(v), test_func)
+
+        moving_func = make_moving_test(v)
+        setattr(WRFLatLonProjTest, 'test_moving_{0}'.format(v), moving_func)
 
     ut.main()
