@@ -98,7 +98,7 @@ SUBROUTINE wrfcttcalc(prs, tk, qci, qcw, qvp, ght, ter, ctt, pf, haveqci,&
                     ENDIF
                     EXIT
                 ELSE
-                    fac = (1. - opdepthu)/(opdepthd - opdepthu)
+                    fac = (opt_thresh - opdepthu)/(opdepthd - opdepthu)
                     prsctt = pf(i,j,k-1) + fac*(pf(i,j,k) - pf(i,j,k-1))
                     prsctt = MIN(prs(i,j,1), MAX(prs(i,j,nz), prsctt))
                     EXIT
