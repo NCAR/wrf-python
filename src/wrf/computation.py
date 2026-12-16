@@ -1120,10 +1120,10 @@ def ctt(pres_hpa, tkel, qv, qcld, height, terrain, qice=None,
             in [K] with same dimensionality as *pres_hpa*.
 
         qv (:class:`xarray.DataArray` or :class:`numpy.ndarray`): Water vapor
-            mixing ratio in [kg/kg] with the same dimensionality as *pres_hpa*.
+            mixing ratio in [g/kg] with the same dimensionality as *pres_hpa*.
 
         qcld (:class:`xarray.DataArray` or :class:`numpy.ndarray`): Cloud water
-            vapor mixing ratio in [kg/kg] with the same dimensionality as
+            mixing ratio in [g/kg] with the same dimensionality as
             *pres_hpa*.
 
         height (:class:`xarray.DataArray` or :class:`numpy.ndarray`):
@@ -1136,7 +1136,7 @@ def ctt(pres_hpa, tkel, qv, qcld, height, terrain, qice=None,
             (bottom_top/top_bottom) dimension.
 
         qice (:class:`xarray.DataArray` or :class:`numpy.ndarray`, optional):
-            Ice mixing ratio in [kg/kg] with the same dimensionality as
+            Ice mixing ratio in [g/kg] with the same dimensionality as
             *pres_hpa*.
 
         fill_nocloud (:obj:`bool`, optional): Set to True to use fill values in
@@ -1187,7 +1187,7 @@ def ctt(pres_hpa, tkel, qv, qcld, height, terrain, qice=None,
 
     """
 
-    # Qice and QCLD need to be in g/kg
+    # QV, Qice and QCLD need to be in g/kg
     if qice is None:
         qice = np.zeros(qv.shape, qv.dtype)
         haveqci = 0
