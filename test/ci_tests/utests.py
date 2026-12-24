@@ -6,7 +6,7 @@ import os
 import sys
 import subprocess
 
-from wrf import (getvar, interplevel, interpline, vertcross, vinterp,
+from wrf import (getvar, slp, interplevel, interpline, vertcross, vinterp,
                  disable_xarray, xarray_enabled, to_np,
                  xy_to_ll, ll_to_xy, xy_to_ll_proj, ll_to_xy_proj,
                  extract_global_attrs, viewitems, CoordPair,
@@ -219,6 +219,47 @@ def make_latlon_test(testid, wrf_in, referent, single, multi=False, repeat=3,
 
 class WRFVarsTest(ut.TestCase):
     longMessage = True
+
+    def test_slp_cold_column(self):
+        # A dry, constant-lapse-rate atmosphere with the same MSL pressure
+        # at each terrain height. The warm-column limit does not apply.
+        height = (np.arange(0., 15000., 250.)[:, None, None]
+                  + np.array([0., 1000., 2000., 3000.])[None, None, :])
+        height = np.repeat(height, 2, axis=1)
+        temperature = 273.15 - 0.0065 * height
+        pressure = 101325. * (temperature / 273.15)**(9.81 / (287. * 0.0065))
+        result = slp(height, temperature, pressure, np.zeros_like(height),
+                     meta=False)
+        nt.assert_allclose(result, 1013.25, rtol=0., atol=0.2)
+
+    def test_slp_log_pressure_interval(self):
+        # Both fields are linear in log(p). The 900 hPa value therefore
+        # cannot depend on the positions of the levels that bracket it.
+        def evaluate(levels):
+            pressure = np.tile(np.array(levels)[:, None, None], (1, 2, 2))
+            coord = np.log(pressure / 100000.)
+            return slp(800. - 8000. * coord, 300. + 36. * coord, pressure,
+                       np.full_like(pressure, 0.004), meta=False)
+
+        at_level = evaluate([100000., 96000., 90000., 82000., 70000.])
+        between = evaluate([100000., 95000., 83000., 74000., 65000.])
+        nt.assert_allclose(at_level, between, rtol=0., atol=1e-10)
+
+    def test_slp_warm_column_limits(self):
+        # A cool surface with a warm extrapolation is capped at the threshold;
+        # a warm surface still uses the original quadratic adjustment.
+        pressure = np.tile(np.array([80000., 76000., 68000., 62000., 55000.])
+                           [:, None, None], (1, 2, 2))
+        height = 2000. - 8000. * np.log(pressure / 80000.)
+        threshold = 290.66
+        for temp in (281.9, 295.):
+            surf = temp * (80000. / 70000.)**(0.0065 * 287. / 9.81)
+            sea = (threshold if surf <= threshold else
+                   threshold - 0.005 * (surf - threshold)**2)
+            expected = 800. * np.exp(2. * 9.81 * 2000. / (287. * (surf + sea)))
+            result = slp(height, np.full_like(pressure, temp), pressure,
+                         np.zeros_like(pressure), meta=False)
+            nt.assert_allclose(result, expected, rtol=1e-7)
 
 
 class WRFInterpTest(ut.TestCase):
