@@ -392,7 +392,7 @@ SUBROUTINE DCOMPUTESEAPRS(nx, ny, nz, z, t, p, q, sea_level_pressure, &
 
     REAL(KIND=8) :: bad_sfp
     REAL(KIND=8) :: plo, phi, tlo, thi, zlo, zhi
-    REAL(KIND=8) :: p_at_pconst, t_at_pconst, z_at_pconst
+    REAL(KIND=8) :: p_at_pconst, t_at_pconst, z_at_pconst, weight
     !REAL(KIND=8) :: z_half_lowest
 
     LOGICAL :: l1, l2, l3, found
@@ -448,7 +448,7 @@ SUBROUTINE DCOMPUTESEAPRS(nx, ny, nz, z, t, p, q, sea_level_pressure, &
     !     Get temperature PCONST Pa above surface.  Use this to extrapolate
     !     the temperature at the surface and down to sea level.
     !$OMP PARALLEL DO COLLAPSE(2) PRIVATE(i,j,klo,khi,plo, &
-    !$OMP phi,tlo,thi,zlo,zhi,p_at_pconst,t_at_pconst,z_at_pconst) &
+    !$OMP phi,tlo,thi,zlo,zhi,p_at_pconst,t_at_pconst,z_at_pconst,weight) &
     !$OMP REDUCTION(+:errcnt) SCHEDULE(runtime)
     DO j = 1,ny
         DO i = 1,nx
@@ -464,6 +464,7 @@ SUBROUTINE DCOMPUTESEAPRS(nx, ny, nz, z, t, p, q, sea_level_pressure, &
                     bad_j = j
                 END IF
                 !$OMP END CRITICAL
+                CYCLE
             END IF
 
             plo = p(i,j,klo)
@@ -473,8 +474,9 @@ SUBROUTINE DCOMPUTESEAPRS(nx, ny, nz, z, t, p, q, sea_level_pressure, &
             zlo = z(i,j,klo)
             zhi = z(i,j,khi)
             p_at_pconst = p(i,j,1) - PCONST
-            t_at_pconst = thi - (thi-tlo)*LOG(p_at_pconst/phi)*LOG(plo/phi)
-            z_at_pconst = zhi - (zhi-zlo)*LOG(p_at_pconst/phi)*LOG(plo/phi)
+            weight = LOG(p_at_pconst/phi)/LOG(plo/phi)
+            t_at_pconst = thi - (thi-tlo)*weight
+            z_at_pconst = zhi - (zhi-zlo)*weight
             !
             t_surf(i,j) = t_at_pconst * (p(i,j,1)/p_at_pconst)**(USSALR*RD/G)
             t_sea_level(i,j) = t_at_pconst + USSALR*z_at_pconst
@@ -501,7 +503,7 @@ SUBROUTINE DCOMPUTESEAPRS(nx, ny, nz, z, t, p, q, sea_level_pressure, &
                 l3 = .NOT. l1
                 IF (l2 .AND. l3) THEN
                     t_sea_level(i,j) = TC
-                ELSE
+                ELSE IF (l3) THEN
                     t_sea_level(i,j) = TC - 0.005D0*(t_surf(i,j)-TC)**2
                 END IF
             END DO
