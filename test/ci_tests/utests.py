@@ -6,7 +6,7 @@ import os
 import sys
 import subprocess
 
-from wrf import (getvar, interplevel, interpline, vertcross, vinterp,
+from wrf import (udhel, getvar, interplevel, interpline, vertcross, vinterp,
                  disable_xarray, xarray_enabled, to_np,
                  xy_to_ll, ll_to_xy, xy_to_ll_proj, ll_to_xy_proj,
                  extract_global_attrs, viewitems, CoordPair,
@@ -219,6 +219,51 @@ def make_latlon_test(testid, wrf_in, referent, single, multi=False, repeat=3,
 
 class WRFVarsTest(ut.TestCase):
     longMessage = True
+
+
+class UpdraftHelicityTest(ut.TestCase):
+    def setUp(self):
+        self.dx, self.dy = 1000., 2000.
+        self.y, self.x = np.mgrid[:5, :6]
+        self.mapfct = np.ones(self.x.shape)
+        self.z = np.arange(0., 6500., 500.)[:, None, None] + 800. + self.x
+        self.w = np.full_like(self.z, 2.)
+        self.u = np.zeros_like(self.z[:-1])
+        self.v = np.zeros_like(self.u)
+
+    def check_layer(self, expected, bottom=2000., top=5000.):
+        result = udhel(self.z, self.mapfct, self.u, self.v, self.w, self.dx,
+                       self.dy, bottom=bottom, top=top, meta=False)
+        nt.assert_allclose(result[1:-1, 1:-1], expected, atol=1.e-10)
+
+    def test_map_scale(self):
+        # Solid rotation on a grid with physical spacing dx/m, dy/m.
+        self.mapfct[:] = 1.25
+        self.u[:] = -0.002 * self.y * self.dy
+        self.v[:] = 0.003 * self.x * self.dx
+        self.check_layer(2. * 3000. * 1.25 * 0.005)
+
+    def test_variable_scale(self):
+        # Constant map-normalized winds have zero curl.
+        self.mapfct[:] = 1. + 0.01 * self.y + 0.02 * self.x
+        self.u[:] = 2. * self.mapfct
+        self.v[:] = 5. * self.mapfct
+        self.check_layer(0.)
+
+    def test_upper_levels(self):
+        # The shear ramps up from 4250 to 4750 m, then stays constant.
+        self.v[9:] = 0.002 * self.x * self.dx
+        self.check_layer(2. * (500. / 2. + 250.) * 0.002)
+
+    def test_height_above_ground(self):
+        # Vorticity increases by 0.001 /s per km above the terrain.
+        z = 0.5 * (self.z[1:] + self.z[:-1]) - self.z[0]
+        self.v[:] = self.x * self.dx * z * 1.e-6
+        self.check_layer(2. * 3000. * 3500.e-6)
+        # Both limits can fall between the same two mass levels.
+        self.check_layer(2. * 100. * 2050.e-6, bottom=2000., top=2100.)
+        self.w[:] = -2.
+        self.check_layer(0.)
 
 
 class WRFInterpTest(ut.TestCase):
