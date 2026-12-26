@@ -39,7 +39,8 @@ SUBROUTINE wrfcttcalc(prs, tk, qci, qcw, qvp, ght, ter, ctt, pf, haveqci,&
            arg1 = EPS + ratmix
            arg2 = EPS*(1. + ratmix)
            vt = tk(i,j,1)*arg1/arg2 !Virtual temperature
-           agl_hgt = ght(i,j,nz) - ter(i,j)
+           ! Extrapolate from the same lowest level as pressure and temperature.
+           agl_hgt = ght(i,j,1) - ter(i,j)
            arg1 = -G/(RD*USSALR)
            pf(i,j,nz) = prs(i,j,1)*(vt/(vt + USSALR*(agl_hgt)))**(arg1)
         END DO

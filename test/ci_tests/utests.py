@@ -217,6 +217,27 @@ def make_latlon_test(testid, wrf_in, referent, single, multi=False, repeat=3,
     return test
 
 
+class CloudTopTest(ut.TestCase):
+    def test_lowest_layer(self):
+        from wrf import ctt
+
+        # Only the lowest layer contains water. Its pressure thickness
+        # is about 53 hPa regardless of terrain or model top.
+        terrain = np.array([[0., 0.], [500., 500.]])
+        pressure = np.array([1000., 900., 50.])[:, None, None] + np.zeros_like(terrain)
+        height = np.array([30., 950., 12000.])[:, None, None] + terrain
+        height[-1, :, 1] += 8000.
+        temperature = np.full_like(pressure, 300.)
+        vapor = np.full_like(pressure, 20.)
+        cloud = np.zeros_like(pressure)
+        for water, clear in [(0.002, True), (0.013, False)]:
+            # Optical depth is ~0.16 in the first case and ~1.03 in the second.
+            cloud[0] = water
+            result = ctt(pressure, temperature, vapor, cloud, height, terrain,
+                         fill_nocloud=True, meta=False)
+            nt.assert_array_equal(ma.getmaskarray(result), np.full(terrain.shape, clear))
+
+
 class WRFVarsTest(ut.TestCase):
     longMessage = True
 
