@@ -406,7 +406,7 @@ SUBROUTINE DCAPECALC3D(prs,tmk,qvp,ght,ter,sfp,cape,cin,&
                 ethpari = tmk_new(kpar,i,j)*(1000.D0/prs_new(kpar,i,j))**(GAMMA*(1.D0 + GAMMAMD*qvp_new(kpar,i,j)))* &
                           EXP((THTECON1/tlcl - THTECON2)*qvp_new(kpar,i,j)*(1.D0 + THTECON3*qvp_new(kpar,i,j)))
                 
-                zlcl = ght_new(kpar,i,j) + (tmk_new(kpar,i,j) - tlcl)/(G/CP * (1.D0 + CPMD*qvp_new(kpar,i,j)))
+                zlcl = ght_new(kpar,i,j) + (tmk_new(kpar,i,j) - tlcl)/(G/(CP * (1.D0 + CPMD*qvp_new(kpar,i,j))))
 
                 ! Calculate buoyancy and relative height of lifted parcel at
                 ! all levels, and store in bottom up arrays.  add a level at the lcl,
@@ -422,8 +422,8 @@ SUBROUTINE DCAPECALC3D(prs,tmk,qvp,ght,ter,sfp,cape,cin,&
                     klcl = 1
                 END IF
 
-                !!$OMP SIMD lastprivate(qvplift,tmklift,ghtlift,tvlift,tmkenv,qvpenv,tvenv,eslift,facden)
-                DO k = kpar,1,-1
+                k = kpar
+                DO WHILE (k >= 1)
                     ! For arrays that go bottom to top
                     kk = kk + 1
 
@@ -458,22 +458,25 @@ SUBROUTINE DCAPECALC3D(prs,tmk,qvp,ght,ter,sfp,cape,cin,&
                     ! Buoyancy
                     buoy(kk) = G*(tvlift - tvenv)/tvenv
                     zrel(kk) = ghtlift - ght_new(kpar,i,j)
-                    IF ((kk .GT. 1) .AND. (buoy(kk)*buoy(kk-1) .LT. 0.0D0)) THEN
-                        ! Parcel ascent curve crosses sounding curve, so create a new level
-                        ! in the bottom-up array at the crossing.
-                        kk = kk + 1
-                        buoy(kk) = buoy(kk-1)
-                        zrel(kk) = zrel(kk-1)
-                        buoy(kk-1) = 0.D0
-                        zrel(kk-1) = zrel(kk-2) + buoy(kk-2)/&
-                                     (buoy(kk-2) - buoy(kk))*(zrel(kk) - zrel(kk-2))
+                    IF (kk .GT. 1) THEN
+                        IF (buoy(kk)*buoy(kk-1) .LT. 0.D0) THEN
+                            ! Parcel ascent curve crosses sounding curve, so create a new level
+                            ! in the bottom-up array at the crossing.
+                            kk = kk + 1
+                            buoy(kk) = buoy(kk-1)
+                            zrel(kk) = zrel(kk-1)
+                            buoy(kk-1) = 0.D0
+                            zrel(kk-1) = zrel(kk-2) + buoy(kk-2)/&
+                                         (buoy(kk-2) - buoy(kk))*(zrel(kk) - zrel(kk-2))
+                        END IF
                     END IF
                     IF (ilcl .EQ. 1) THEN
                         klcl = kk
                         ilcl = 2
+                        ! The inserted LCL precedes the current model level.
                         CYCLE
                     END IF
-
+                    k = k - 1
                 END DO
               
                 kmax = kk
@@ -820,16 +823,15 @@ SUBROUTINE DCAPECALC2D(prs,tmk,qvp,ght,ter,sfp,cape,cin,&
                 END IF
 
                 k = kpar
-                DO k = kpar,1,-1
+                DO WHILE (k >= 1)
                     ! For arrays that go bottom to top
                     kk = kk + 1
 
                     ! Model level is below lcl
                     IF (ght_new(k,i,j) .LT. zlcl) THEN
-                        tmklift = tmk_new(kpar,i,j) - G/(CP * (1.D0 + CPMD*qvp_new(kpar,i,j)))*&
-                                  (ght_new(k,i,j) - ght_new(kpar,i,j))
+                        tmklift = tmkpari - (G/cpm)*(ght_new(k,i,j) - ght_new(kpar,i,j))
                         tvenv = tmk_new(k,i,j)*(EPS + qvp_new(k,i,j))/(EPS*(1.D0 + qvp_new(k,i,j)))
-                        tvlift = tmklift*(EPS + qvp_new(kpar,i,j))/(EPS*(1.D0 + qvp_new(kpar,i,j)))
+                        tvlift = tmklift*(EPS + qvppari)/(EPS*(1.D0 + qvppari))
                         ghtlift = ght_new(k,i,j)
                     ELSE IF (ght(i,j,k) .GE. zlcl .AND. ilcl .EQ. 0) THEN
                         ! This model level and previous model level straddle the lcl,
@@ -840,7 +842,7 @@ SUBROUTINE DCAPECALC2D(prs,tmk,qvp,ght,ter,sfp,cape,cin,&
                         qvpenv = qvp_new(k+1,i,j)*((ght_new(k,i,j)-zlcl)*facden) + qvp_new(k,i,j)*&
                                  ((zlcl-ght_new(k+1,i,j))*facden)
                         tvenv = tmkenv* (EPS + qvpenv) / (EPS * (1.D0 + qvpenv))
-                        tvlift = tlcl* (EPS + qvp_new(kpar,i,j)) / (EPS *(1.D0 + qvp_new(kpar,i,j)))
+                        tvlift = tlcl*(EPS + qvppari)/(EPS*(1.D0 + qvppari))
                         ghtlift = zlcl
                         ilcl = 1
                     ELSE
@@ -855,21 +857,25 @@ SUBROUTINE DCAPECALC2D(prs,tmk,qvp,ght,ter,sfp,cape,cin,&
                     ! Buoyancy
                     buoy(kk) = G*(tvlift - tvenv)/tvenv
                     zrel(kk) = ghtlift - ght_new(kpar,i,j)
-                    IF ((kk .GT. 1) .AND. (buoy(kk)*buoy(kk-1) .LT. 0.0D0)) THEN
-                        ! Parcel ascent curve crosses sounding curve, so create a new level
-                        ! in the bottom-up array at the crossing.
-                        kk = kk + 1
-                        buoy(kk) = buoy(kk-1)
-                        zrel(kk) = zrel(kk-1)
-                        buoy(kk-1) = 0.D0
-                        zrel(kk-1) = zrel(kk-2) + buoy(kk-2)/&
-                                     (buoy(kk-2) - buoy(kk))*(zrel(kk) - zrel(kk-2))
+                    IF (kk .GT. 1) THEN
+                        IF (buoy(kk)*buoy(kk-1) .LT. 0.D0) THEN
+                            ! Parcel ascent curve crosses sounding curve, so create a new level
+                            ! in the bottom-up array at the crossing.
+                            kk = kk + 1
+                            buoy(kk) = buoy(kk-1)
+                            zrel(kk) = zrel(kk-1)
+                            buoy(kk-1) = 0.D0
+                            zrel(kk-1) = zrel(kk-2) + buoy(kk-2)/&
+                                         (buoy(kk-2) - buoy(kk))*(zrel(kk) - zrel(kk-2))
+                        END IF
                     END IF
                     IF (ilcl .EQ. 1) THEN
                         klcl = kk
                         ilcl = 2
+                        ! The inserted LCL precedes the current model level.
                         CYCLE
                     END IF
+                    k = k - 1
                 END DO
 
                 kmax = kk

@@ -225,6 +225,29 @@ class WRFInterpTest(ut.TestCase):
     longMessage = True
 
 
+class CapeParcelTest(ut.TestCase):
+    def test_capped_sounding(self):
+        from wrf import cape_2d, cape_3d
+
+        # A warm surface layer and a cap near 1200 m. The LCL falls
+        # between model levels, so the next level must still be lifted.
+        z = np.arange(50., 14500., 500.)
+        p = 1000. * (1. - z / 44330.)**5.255
+        t = np.maximum(212., 303. - 0.007 * z)
+        t += 3. * np.exp(-((z - 1200.) / 550.)**2)
+        t[0] += 3.
+        q = 0.017 * np.exp(-z / 2100.)
+
+        # NCL's original RIP routine with WRF's Rd and Cp constants.
+        mixed = cape_2d(p, t, q, z, 0., 1000., True, meta=False)
+        nt.assert_allclose(mixed[:, 0, 0],
+                           [2020.62045, 43.47601, 1579.27577, 1939.10519],
+                           atol=1.e-4)
+        levels = cape_3d(p, t, q, z, 0., 1000., True, meta=False)
+        nt.assert_allclose(levels[:, 1, 0, 0], [903.59686, 129.43106],
+                           atol=1.e-4)
+
+
 class WRFLatLonTest(ut.TestCase):
     longMessage = True
 
